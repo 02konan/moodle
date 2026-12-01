@@ -133,6 +133,39 @@ function agenda_schedules(PDO $pdo, string $from, string $to, string $cohort = '
     return $st->fetchAll();
 }
 
+/**
+ * Historique : programmations avec leur emplacement dans le cours (section, sous-section).
+ * $f : state (done = fermées | all), q (QCM, section), cohort, course, from / to (dates Y-m-d, sur la fermeture).
+ * Triées de la plus récente à la plus ancienne.
+ */
+function history_schedules(PDO $pdo, array $f): array
+{
+    $like = fn(string $v) => '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $v) . '%';
+    $where = ['1 = 1'];
+    $params = [];
+    if (($f['state'] ?? 'done') !== 'all') { $where[] = 's.closes_at <= ?'; $params[] = now_sql(); }
+    if (($f['cohort'] ?? '') !== '') { $where[] = 's.cohort LIKE ?'; $params[] = $like($f['cohort']); }
+    if (($f['course'] ?? '') !== '') { $where[] = 'p.title LIKE ?'; $params[] = $like($f['course']); }
+    if (($f['q'] ?? '') !== '') {
+        $where[] = '(i.title LIKE ? OR pa.title LIKE ? OR ga.title LIKE ?)';
+        array_push($params, $like($f['q']), $like($f['q']), $like($f['q']));
+    }
+    if (($f['from'] ?? '') !== '') { $where[] = 's.closes_at >= ?'; $params[] = $f['from'] . ' 00:00:00'; }
+    if (($f['to'] ?? '') !== '') { $where[] = 's.closes_at < ? + INTERVAL 1 DAY'; $params[] = $f['to'] . ' 00:00:00'; }
+    $st = $pdo->prepare("SELECT s.*, i.title quiz, p.id plan_id, p.title plan,
+                                IF(pa.type = 'subsection', ga.title, pa.title) section,
+                                IF(pa.type = 'subsection', pa.title, NULL) subsection
+                         FROM quiz_schedules s
+                         JOIN course_plan_items i ON i.id = s.item_id
+                         JOIN course_plans p ON p.id = i.plan_id
+                         LEFT JOIN course_plan_items pa ON pa.id = i.parent_id
+                         LEFT JOIN course_plan_items ga ON ga.id = pa.parent_id
+                         WHERE " . implode(' AND ', $where) . "
+                         ORDER BY s.closes_at DESC, p.title, i.title, s.cohort");
+    $st->execute($params);
+    return $st->fetchAll();
+}
+
 /** Horaire d'une programmation : « 08:00 → 12:00 », ou « 08:00 → 30/11 18:00 » si la fermeture est un autre jour. */
 function schedule_hours(array $s): string
 {
