@@ -18,6 +18,8 @@ final class MoodleApi
         'core_enrol_get_enrolled_users', 'core_group_get_group_members',
         // Agenda des QCM → dérogations de groupe des tests (Moodle 4.4+)
         'mod_quiz_get_quizzes_by_courses', 'mod_quiz_get_overrides', 'mod_quiz_save_overrides', 'mod_quiz_delete_overrides',
+        // Historique : qui a effectué les QCM (carnet de notes ; droits moodle/grade:viewall et gradereport/user:view)
+        'gradereport_user_get_grade_items',
     ];
 
     /**
@@ -260,5 +262,48 @@ final class MoodleApi
     public function deleteOverrides(int $quizId, array $ids): void
     {
         if ($ids) $this->call('mod_quiz_delete_overrides', ['data' => ['quizid' => $quizId, 'ids' => array_values(array_map('intval', $ids))]]);
+    }
+
+    /**
+     * Carnet de notes d'un groupe : nombre d'étudiants (rôles du carnet de notes) et, par test (instance),
+     * nombre d'étudiants ayant une note, c'est-à-dire ayant terminé au moins une tentative.
+     * @return array{members: int, done: array<int, int>}
+     */
+    public function groupQuizParticipation(int $courseId, int $groupId): array
+    {
+        $res = $this->call('gradereport_user_get_grade_items', ['courseid' => $courseId, 'userid' => 0, 'groupid' => $groupId]);
+        $users = (array)($res['usergrades'] ?? []);
+        $done = [];
+        foreach ($users as $u) {
+            foreach ((array)($u['gradeitems'] ?? []) as $g) {
+                if (($g['itemmodule'] ?? '') !== 'quiz') continue;
+                if (($g['graderaw'] ?? null) === null && empty($g['gradedatesubmitted'])) continue;
+                $q = (int)$g['iteminstance'];
+                $done[$q] = ($done[$q] ?? 0) + 1;
+            }
+        }
+        return ['members' => count($users), 'done' => $done];
+    }
+
+    /**
+     * Notes des tests pour les étudiants d'un groupe :
+     * [['userid' => …, 'name' => …, 'grades' => [quizInstance => ['raw' => ?float, 'max' => float]]], …].
+     */
+    public function groupQuizGrades(int $courseId, int $groupId): array
+    {
+        $res = $this->call('gradereport_user_get_grade_items', ['courseid' => $courseId, 'userid' => 0, 'groupid' => $groupId]);
+        $out = [];
+        foreach ((array)($res['usergrades'] ?? []) as $u) {
+            $grades = [];
+            foreach ((array)($u['gradeitems'] ?? []) as $g) {
+                if (($g['itemmodule'] ?? '') !== 'quiz') continue;
+                $grades[(int)$g['iteminstance']] = [
+                    'raw' => isset($g['graderaw']) ? (float)$g['graderaw'] : null,
+                    'max' => (float)($g['grademax'] ?? 0),
+                ];
+            }
+            $out[] = ['userid' => (int)$u['userid'], 'name' => (string)($u['userfullname'] ?? ''), 'grades' => $grades];
+        }
+        return $out;
     }
 }

@@ -100,6 +100,7 @@
     if (btn.dataset.item) body.append('item', btn.dataset.item);
     // La fenêtre s'ouvre tout de suite : l'envoi peut prendre du temps (un appel Moodle par QCM et par cohorte)
     const dlg = agendaDialog();
+    dlg.querySelector('h2').textContent = 'Envoi de l\'agenda à Moodle';
     const content = dlg.querySelector('.modal-content');
     content.innerHTML = '<p class="sync-progress"><span class="spinner" aria-hidden="true"></span>Envoi en cours vers Moodle… Ne fermez pas la page.</p>';
     if (!dlg.open) dlg.showModal();
@@ -120,8 +121,39 @@
     }
   }
 
+  /* ---------- Historique : participation aux QCM relevée dans Moodle ---------- */
+  async function refreshStats(btn) {
+    const form = document.getElementById(btn.dataset.moodleStats);
+    const body = new FormData(form || undefined);
+    body.append('csrf', csrf());
+    const dlg = agendaDialog();
+    dlg.querySelector('h2').textContent = 'Participation aux QCM';
+    const content = dlg.querySelector('.modal-content');
+    content.innerHTML = '<p class="sync-progress"><span class="spinner" aria-hidden="true"></span>Lecture des carnets de notes Moodle… Ne fermez pas la page.</p>';
+    if (!dlg.open) dlg.showModal();
+    btn.disabled = true; btn.classList.add('is-loading');
+    try {
+      const res = await fetch('./moodle-stats.php', { method: 'POST', body, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch', Accept: 'application/json' } });
+      const text = await res.text();
+      let data;
+      try { data = JSON.parse(text); } catch { data = { error: `Réponse inattendue du serveur (HTTP ${res.status}).` }; console.error('[moodle-stats]', text); }
+      if (!res.ok || !data.ok) throw new Error(data.error || `Erreur serveur (HTTP ${res.status}).`);
+      const r = data.report;
+      content.innerHTML = `<p><strong>${r.updated}</strong> programmation(s) actualisée(s) sur ${data.total}.</p>`
+        + (r.errors.length ? `<ul>${r.errors.map((e) => `<li class="sync-err">${esc(e)}</li>`).join('')}</ul>` : '<p class="muted small">Fermez cette fenêtre pour voir les chiffres à jour.</p>');
+    } catch (e) {
+      console.error('[moodle-stats]', e);
+      content.innerHTML = `<p class="sync-err"><strong>L'actualisation a échoué :</strong> ${esc(e.message || String(e))}</p>`
+        + '<p class="muted small">Vérifiez que la fonction gradereport_user_get_grade_items est ajoutée au service web et que le compte du jeton a les droits moodle/grade:viewall et gradereport/user:view.</p>';
+    } finally {
+      btn.disabled = false; btn.classList.remove('is-loading');
+    }
+  }
+
   /* ---------- Boutons ---------- */
   document.addEventListener('click', (e) => {
+    const statsBtn = e.target.closest('[data-moodle-stats]');
+    if (statsBtn) { e.preventDefault(); if (!statsBtn.disabled) refreshStats(statsBtn); return; }
     const agenda = e.target.closest('[data-moodle-agenda]');
     if (agenda) {
       e.preventDefault();

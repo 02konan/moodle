@@ -831,3 +831,35 @@ td.row-actions form { align-items: center; }
 .sync-err { color: var(--danger); }
 .sync-progress { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--ink-2); }
 .sync-progress .spinner { width: 18px; height: 18px; border: 2px solid var(--line-2); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; flex: none; }
+
+/* Historique des programmations */
+.history-filters .field { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; }
+.history-filters .field span { white-space: nowrap; }
+.history-filters input[type=date], .history-filters select { width: auto; }
+.history-plan { display: grid; gap: 10px; margin-top: 8px; }
+.history-plan + .history-plan { margin-top: 18px; }
+.history-plan-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.history-plan-title { font-weight: 700; color: var(--ink); text-decoration: none; font-size: .98rem; }
+.history-plan-title::before { content: ""; display: inline-block; width: 4px; height: 14px; border-radius: 4px; background: var(--accent); margin-right: 10px; vertical-align: -1px; }
+.history-plan-title:hover { color: var(--accent-700); }
+.history-cohorts { display: flex; flex-wrap: wrap; gap: 6px; }
+.history-cohort { display: inline-flex; align-items: center; gap: 6px; }
+.sync-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; flex: none; }
+.sync-dot.sync-synced { background: var(--success); }
+.sync-dot.sync-stale { background: var(--warning); }
+.sync-dot.sync-none { background: var(--faint); }
+.history-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0; }
+.history-sync { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: var(--r-md); background: var(--surface-2); }
+.history-ratio { font-weight: 700; color: var(--ink); margin-left: 2px; }
+.history-done { min-width: 130px; }
+.history-bar { display: block; height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
+.history-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+
+/* Notes des QCM */
+.grades-summary { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; font-size: .9rem; }
+.grades-table th small { display: block; font-weight: 500; color: var(--faint); font-size: .7rem; }
+.grades-table th:not(:nth-child(-n+2)) { text-align: center; min-width: 84px; white-space: normal; line-height: 1.25; }
+.grades-table td.grade { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.grades-table td.grade.is-empty { color: var(--faint); font-weight: 400; }
+.grades-table td.grade-avg { background: var(--accent-soft); color: var(--accent-700); }
+.grades-table tfoot td { background: var(--surface-2); border-top: 1px solid var(--line-2); font-size: .82rem; }

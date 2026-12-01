@@ -51,7 +51,8 @@ function moodle_push_agenda(PDO $pdo, MoodleApi $api, int $planId, ?int $itemId 
     $items = array_filter(plan_quizzes(plan_tree($pdo, $planId)), fn($q) => $itemId === null || $q['id'] === $itemId);
 
     $report = ['course' => $shortname, 'quizzes' => [], 'saved' => 0, 'deleted' => 0, 'errors' => 0];
-    $mark = $pdo->prepare('UPDATE quiz_schedules SET moodle_synced_at = ? WHERE id = ?');
+    // « updated_at = updated_at » : l'envoi ne doit pas compter comme une modification (ON UPDATE de la base)
+    $mark = $pdo->prepare('UPDATE quiz_schedules SET moodle_synced_at = ?, updated_at = updated_at WHERE id = ?');
 
     foreach ($items as $it) {
         $rows = $schedules[$it['id']] ?? [];
@@ -123,5 +124,53 @@ function moodle_push_agenda(PDO $pdo, MoodleApi $api, int $planId, ?int $itemId 
         }
         $report['quizzes'][] = $line;
     }
+    return $report;
+}
+
+/**
+ * Historique : relève dans Moodle, pour chaque programmation, le nombre d'étudiants du groupe GP/<cohorte>
+ * et le nombre de ceux qui ont effectué le QCM (une note au carnet). Un seul appel par cours et par groupe.
+ * $rows : lignes de history_schedules().
+ */
+function moodle_refresh_quiz_stats(PDO $pdo, MoodleApi $api, array $rows): array
+{
+    $report = ['updated' => 0, 'errors' => []];
+    $save = $pdo->prepare('UPDATE quiz_schedules SET moodle_members = ?, moodle_done = ?, moodle_stats_at = ?, updated_at = updated_at WHERE id = ?');
+    $overrides = course_overrides($pdo);
+    $byPlan = [];
+    foreach ($rows as $r) $byPlan[(int)$r['plan_id']][] = $r;
+
+    foreach ($byPlan as $list) {
+        $plan = $list[0]['plan'];
+        $shortname = $overrides[$plan] ?? $plan;
+        try {
+            $course = $api->courseByShortname($shortname);
+            if (!$course) { $report['errors'][] = "Cours « $shortname » introuvable dans Moodle."; continue; }
+            $quizzes = [];
+            foreach ($api->quizzesByCourse($course['id']) as $q) $quizzes[moodle_name_key($q['name'])] ??= $q['id'];
+            $groups = $api->courseGroups($course['id']);
+        } catch (RuntimeException $ex) {
+            $report['errors'][] = "$shortname : " . $ex->getMessage();
+            continue;
+        }
+        $cache = [];
+        foreach ($list as $r) {
+            $quizId = $quizzes[moodle_name_key($r['quiz'])] ?? null;
+            $group = moodle_group_name($r['cohort']);
+            $gid = $groups[$group] ?? null;
+            if (!$quizId) { $report['errors'][] = "« {$r['quiz']} » : test introuvable dans « $shortname »."; continue; }
+            if (!$gid) { $report['errors'][] = "$group : groupe absent de « $shortname »."; continue; }
+            try {
+                $cache[$gid] ??= $api->groupQuizParticipation($course['id'], $gid);
+            } catch (RuntimeException $ex) {
+                $report['errors'][] = "$group ($shortname) : " . $ex->getMessage();
+                $cache[$gid] = null;
+            }
+            if (!$cache[$gid]) continue;
+            $save->execute([$cache[$gid]['members'], $cache[$gid]['done'][$quizId] ?? 0, now_sql(), $r['id']]);
+            $report['updated']++;
+        }
+    }
+    $report['errors'] = array_values(array_unique($report['errors']));
     return $report;
 }
