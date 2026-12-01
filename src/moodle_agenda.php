@@ -51,7 +51,8 @@ function moodle_push_agenda(PDO $pdo, MoodleApi $api, int $planId, ?int $itemId 
     $items = array_filter(plan_quizzes(plan_tree($pdo, $planId)), fn($q) => $itemId === null || $q['id'] === $itemId);
 
     $report = ['course' => $shortname, 'quizzes' => [], 'saved' => 0, 'deleted' => 0, 'errors' => 0];
-    $mark = $pdo->prepare('UPDATE quiz_schedules SET moodle_synced_at = ? WHERE id = ?');
+    // « updated_at = updated_at » : l'envoi ne doit pas compter comme une modification (ON UPDATE de la base)
+    $mark = $pdo->prepare('UPDATE quiz_schedules SET moodle_synced_at = ?, updated_at = updated_at WHERE id = ?');
 
     foreach ($items as $it) {
         $rows = $schedules[$it['id']] ?? [];
