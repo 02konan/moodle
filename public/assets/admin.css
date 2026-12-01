@@ -854,3 +854,12 @@ td.row-actions form { align-items: center; }
 .history-done { min-width: 130px; }
 .history-bar { display: block; height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
 .history-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
+
+/* Notes des QCM */
+.grades-summary { display: flex; gap: 18px; align-items: baseline; flex-wrap: wrap; font-size: .9rem; }
+.grades-table th small { display: block; font-weight: 500; color: var(--faint); font-size: .7rem; }
+.grades-table th:not(:nth-child(-n+2)) { text-align: center; min-width: 84px; white-space: normal; line-height: 1.25; }
+.grades-table td.grade { text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+.grades-table td.grade.is-empty { color: var(--faint); font-weight: 400; }
+.grades-table td.grade-avg { background: var(--accent-soft); color: var(--accent-700); }
+.grades-table tfoot td { background: var(--surface-2); border-top: 1px solid var(--line-2); font-size: .82rem; }

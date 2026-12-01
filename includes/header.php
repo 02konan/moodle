@@ -23,6 +23,7 @@ $navLinks = [
     'courses'      => ['./courses.php',         'Noms des cours',  $i('<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>')],
     'plans'        => ['./programmes.php',      'Cours',           $i('<path d="M2 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H2z"/><path d="M22 4h-7a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h8z"/>')],
     'agenda'       => ['./agenda.php',          'Agenda',          $i('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')],
+    'grades'       => ['./notes.php',           'Notes',           $i('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
     'history'      => ['./historique.php',      'Historique',      $i('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>')],
     'duplicates'   => ['./duplicates.php',      'Doublons',        $i('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>')],
 ];

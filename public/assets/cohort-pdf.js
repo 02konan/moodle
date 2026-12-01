@@ -339,6 +339,105 @@
   });
   }
 
+  /* ---------- Relevé des notes (carnet de notes Moodle) : même style que les listes ---------- */
+  const fmtGrade = (v) => (v === null || v === undefined ? '—' : String(Math.round(v * 100) / 100).replace('.', ','));
+  function buildGradesPdf(c, generated, logo) {
+    const { jsPDF } = window.jspdf;
+    const wide = c.columns.length > 5;
+    const doc = new jsPDF({ orientation: wide ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
+    const M = 14, PW = doc.internal.pageSize.getWidth(), PH = doc.internal.pageSize.getHeight();
+
+    const header = () => {
+      let x = M;
+      if (logo) { doc.addImage(logo, 'PNG', M, 10, 20, 20); x = M + 25; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(...G.ink);
+      doc.text('Relevé des notes', x, 15);
+      doc.setFontSize(11);
+      doc.text(doc.splitTextToSize(c.plan, PW - x - M - 45)[0], x, 21);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8.5); doc.setTextColor(...G.soft);
+      const n = c.students.length;
+      const sub = [`Cohorte : ${c.cohort}`, `${n} étudiant${n > 1 ? 's' : ''}`, `${c.columns.length} QCM`, `Moyenne générale : ${c.overall !== null ? fmtGrade(c.overall) + ' / 20' : '—'}`].join('  ·  ');
+      doc.setFont('helvetica', 'bold'); doc.setTextColor(...G.text);
+      doc.text(sub, x, 26.5);
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(...G.soft);
+      doc.text(`Généré le ${generated}`, PW - M, 15, { align: 'right' });
+      doc.setDrawColor(...G.accent); doc.setLineWidth(0.6);
+      doc.line(M, 34, PW - M, 34);
+    };
+
+    const head = [['N°', 'Nom complet', ...c.columns.map((col) => col.title + (col.max ? `\n/ ${fmtGrade(col.max)}` : '')), 'Moyenne\n/ 20']];
+    const body = c.students.length
+      ? c.students.map((s, i) => [i + 1, s.name, ...s.grades.map(fmtGrade), fmtGrade(s.average)])
+      : [[{ content: 'Aucun étudiant dans le groupe Moodle', colSpan: c.columns.length + 3, styles: { halign: 'center', fontStyle: 'italic', textColor: G.soft } }]];
+    const foot = c.students.length ? [['', 'Moyenne du QCM', ...c.averages.map(fmtGrade), fmtGrade(c.overall)]] : [];
+    const last = c.columns.length + 2;
+    const nameW = wide ? 58 : 62;
+    const gradeW = Math.max(14, Math.min(26, (PW - 2 * M - 12 - nameW) / (c.columns.length + 1)));
+    const colStyles = { 0: { cellWidth: 12, halign: 'right' }, 1: { cellWidth: nameW } };
+    for (let i = 2; i <= last; i++) colStyles[i] = { cellWidth: gradeW, halign: 'center' };
+    colStyles[last] = { ...colStyles[last], fontStyle: 'bold', fillColor: [255, 243, 232], textColor: G.ink };
+
+    doc.autoTable({
+      startY: 40,
+      margin: { top: 40, left: M, right: M, bottom: 16 },
+      head, body, foot,
+      theme: 'grid',
+      showFoot: 'lastPage',
+      styles: { font: 'helvetica', fontSize: c.columns.length > 9 ? 7.5 : 9, cellPadding: 2.2, textColor: G.text, lineColor: G.line, lineWidth: 0.15, valign: 'middle' },
+      headStyles: { fillColor: G.headBg, textColor: G.headInk, fontStyle: 'bold', halign: 'center', fontSize: c.columns.length > 9 ? 7 : 8.5 },
+      footStyles: { fillColor: G.zebra, textColor: G.ink, fontStyle: 'bold', halign: 'center' },
+      alternateRowStyles: { fillColor: G.zebra },
+      columnStyles: colStyles,
+      didParseCell: (d) => {
+        if (d.section === 'head' && d.column.index <= 1) d.cell.styles.halign = 'left';
+        if (d.section === 'foot' && d.column.index === 1) d.cell.styles.halign = 'left';
+        if (d.section === 'body' && d.column.index >= 2 && d.cell.raw === '—') d.cell.styles.textColor = G.soft;
+      },
+      didDrawPage: header,
+    });
+
+    const n = doc.internal.getNumberOfPages();
+    for (let i = 1; i <= n; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(...G.soft);
+      doc.text('« — » : pas de note (QCM non effectué ou pas encore corrigé)', M, PH - 7);
+      doc.text(`${c.cohort}  —  Page ${i} / ${n}`, PW - M, PH - 7, { align: 'right' });
+    }
+    return doc;
+  }
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-grades-pdf]');
+    if (!btn) return;
+    e.preventDefault();
+    const cohorts = JSON.parse(btn.dataset.cohorts || '[]');
+    if (!cohorts.length) return;
+    busy(btn, async () => {
+      await ready(cohorts.length > 1);
+      const qs = new URLSearchParams({ plan: btn.dataset.plan });
+      cohorts.forEach((c) => qs.append('cohorts[]', c));
+      const [res, logo] = await Promise.all([fetch('./notes-data.php?' + qs, { headers: { Accept: 'application/json' } }), loadLogo()]);
+      const data = await res.json().catch(() => ({ error: `Réponse inattendue du serveur (HTTP ${res.status}).` }));
+      if (!res.ok || data.error) throw new Error(data.error || 'Erreur serveur');
+      const ts = stamp();
+      const name = (c) => `notes-${fileName(c.cohort, ts)}`;
+      if (data.cohorts.length === 1) {
+        buildGradesPdf(data.cohorts[0], data.generated, logo).save(name(data.cohorts[0]));
+        return;
+      }
+      const zip = new window.JSZip();
+      data.cohorts.forEach((c) => zip.file(name(c), buildGradesPdf(c, data.generated, logo).output('arraybuffer')));
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const slug = data.cohorts[0].plan.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 60);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `notes-${slug || 'cours'}-${ts}.zip`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+      notify(`${data.cohorts.length} relevés de notes téléchargés (fichier ZIP).`, 'success');
+    });
+  });
+
   document.addEventListener('app:load', init);
   init();
 })();

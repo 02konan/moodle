@@ -284,4 +284,26 @@ final class MoodleApi
         }
         return ['members' => count($users), 'done' => $done];
     }
+
+    /**
+     * Notes des tests pour les étudiants d'un groupe :
+     * [['userid' => …, 'name' => …, 'grades' => [quizInstance => ['raw' => ?float, 'max' => float]]], …].
+     */
+    public function groupQuizGrades(int $courseId, int $groupId): array
+    {
+        $res = $this->call('gradereport_user_get_grade_items', ['courseid' => $courseId, 'userid' => 0, 'groupid' => $groupId]);
+        $out = [];
+        foreach ((array)($res['usergrades'] ?? []) as $u) {
+            $grades = [];
+            foreach ((array)($u['gradeitems'] ?? []) as $g) {
+                if (($g['itemmodule'] ?? '') !== 'quiz') continue;
+                $grades[(int)$g['iteminstance']] = [
+                    'raw' => isset($g['graderaw']) ? (float)$g['graderaw'] : null,
+                    'max' => (float)($g['grademax'] ?? 0),
+                ];
+            }
+            $out[] = ['userid' => (int)$u['userid'], 'name' => (string)($u['userfullname'] ?? ''), 'grades' => $grades];
+        }
+        return $out;
+    }
 }
