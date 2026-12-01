@@ -849,3 +849,8 @@ td.row-actions form { align-items: center; }
 .sync-dot.sync-stale { background: var(--warning); }
 .sync-dot.sync-none { background: var(--faint); }
 .history-legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0; }
+.history-sync { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 14px; border: 1px dashed var(--line-2); border-radius: var(--r-md); background: var(--surface-2); }
+.history-ratio { font-weight: 700; color: var(--ink); margin-left: 2px; }
+.history-done { min-width: 130px; }
+.history-bar { display: block; height: 6px; border-radius: 6px; background: var(--surface-3); overflow: hidden; margin-top: 6px; }
+.history-bar > span { display: block; height: 100%; background: var(--accent); border-radius: 6px; }

@@ -29,6 +29,14 @@ foreach ($rows as $r) {
 }
 $lines = array_values($lines);
 
+// Personnes concernées : effectif du groupe Moodle relevé, sinon nombre d'inscrits de la cohorte dans l'application
+$cohortSizes = array_map('intval', $pdo->query('SELECT cohort, COUNT(*) FROM students GROUP BY cohort')->fetchAll(PDO::FETCH_KEY_PAIR));
+$members = fn(array $s) => $s['moodle_members'] !== null ? (int)$s['moodle_members'] : ($cohortSizes[$s['cohort']] ?? 0);
+$withStats = array_filter($rows, fn($r) => $r['moodle_done'] !== null);
+$sumDone = array_sum(array_map(fn($r) => (int)$r['moodle_done'], $withStats));
+$sumMembers = array_sum(array_map($members, $withStats));
+$lastStats = $rows ? max(array_map(fn($r) => (string)$r['moodle_stats_at'], $rows)) : '';
+$pct = fn(int $a, int $b) => $b > 0 ? (int)round($a / $b * 100) : 0;
 $stats = [
     'lines'   => count($rows),
     'quizzes' => count(array_unique(array_column($rows, 'item_id'))),
@@ -66,6 +74,8 @@ require __DIR__ . '/../../includes/header.php';
     <div class="stat reveal" style="--d:.04s"><span class="stat-n"><?= $stats['quizzes'] ?></span><span class="muted">QCM</span></div>
     <div class="stat reveal" style="--d:.08s"><span class="stat-n"><?= $stats['cohorts'] ?></span><span class="muted">Cohortes</span></div>
     <div class="stat reveal" style="--d:.12s"><span class="stat-n"><?= $stats['plans'] ?></span><span class="muted">Cours</span></div>
+    <div class="stat reveal" style="--d:.16s"><span class="stat-n"><?= $withStats ? $pct($sumDone, $sumMembers) . ' %' : '—' ?></span>
+      <span class="muted"><?= $withStats ? "Participation ($sumDone / $sumMembers)" : 'Participation (à actualiser)' ?></span></div>
   </section>
 
   <section class="panel reveal" style="--d:.16s">
@@ -86,6 +96,15 @@ require __DIR__ . '/../../includes/header.php';
       <?php if ($filtered): ?><a class="btn" href="./historique.php">Effacer</a><?php endif; ?>
     </form>
 
+    <div class="history-sync">
+      <form id="history-stats-form" data-no-async onsubmit="return false">
+        <?php foreach (['state', 'q', 'cohort', 'course', 'from', 'to'] as $k): ?><input type="hidden" name="<?= $k ?>" value="<?= e($f[$k]) ?>"><?php endforeach; ?>
+      </form>
+      <button class="btn btn-primary" type="button" data-moodle-stats="history-stats-form"<?= $rows ? '' : ' disabled' ?>><span class="btn-label">Actualiser la participation depuis Moodle</span></button>
+      <span class="muted small"><?= $lastStats !== '' ? 'Dernière actualisation : ' . e($fmt($lastStats)) : 'Pas encore actualisée : le nombre de participants vient de Moodle.' ?>
+        Concerne les <?= count($rows) ?> programmation<?= count($rows) > 1 ? 's' : '' ?> filtrée<?= count($rows) > 1 ? 's' : '' ?>.</span>
+    </div>
+
     <?php if (!$lines): ?>
       <p class="empty"><?= $filtered ? 'Aucune programmation ne correspond à ces critères.' : 'Aucun QCM terminé pour l\'instant.' ?></p>
     <?php endif; ?>
@@ -98,9 +117,14 @@ require __DIR__ . '/../../includes/header.php';
         </header>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Période</th><th>Section</th><th>QCM</th><th>Cohortes concernées</th><th>État</th></tr></thead>
+            <thead><tr><th>Période</th><th>Section</th><th>QCM</th><th>Cohortes concernées</th><th>Concernés</th><th>Ont effectué</th><th>État</th></tr></thead>
             <tbody>
-            <?php foreach ($planLines as $l): $stt = schedule_status($l); ?>
+            <?php foreach ($planLines as $l):
+                $stt = schedule_status($l);
+                $lineMembers = array_sum(array_map($members, $l['cohorts']));
+                $known = array_filter($l['cohorts'], fn($c) => $c['moodle_done'] !== null);
+                $lineDone = array_sum(array_map(fn($c) => (int)$c['moodle_done'], $known));
+                $knownMembers = array_sum(array_map($members, $known)); ?>
               <tr>
                 <td class="nowrap small"><strong><?= e(date('d/m/Y', strtotime($l['opens_at']))) ?></strong><br><?= e(schedule_hours($l)) ?></td>
                 <td class="small"><?= e((string)$l['section']) ?><?php if ($l['subsection']): ?><span class="muted"> › <?= e($l['subsection']) ?></span><?php endif; ?></td>
@@ -108,10 +132,22 @@ require __DIR__ . '/../../includes/header.php';
                 <td>
                   <div class="history-cohorts">
                     <?php foreach ($l['cohorts'] as $c): $sync = schedule_sync_state($c); ?>
-                      <span class="pill history-cohort" title="<?= e('Du ' . $fmt($c['opens_at']) . ' au ' . $fmt($c['closes_at']) . ' · Moodle : ' . SCHEDULE_SYNC_LABELS[$sync]) ?>">
-                        <i class="sync-dot sync-<?= $sync ?>" aria-hidden="true"></i><?= e($c['cohort']) ?></span>
+                      <span class="pill history-cohort" title="<?= e('Du ' . $fmt($c['opens_at']) . ' au ' . $fmt($c['closes_at']) . ' · Agenda Moodle : ' . SCHEDULE_SYNC_LABELS[$sync]
+                            . ($c['moodle_done'] !== null ? ' · ' . $c['moodle_done'] . ' / ' . $members($c) . ' ont effectué le QCM' : '')) ?>">
+                        <i class="sync-dot sync-<?= $sync ?>" aria-hidden="true"></i><?= e($c['cohort']) ?>
+                        <?php if ($c['moodle_done'] !== null): ?><b class="history-ratio"><?= (int)$c['moodle_done'] ?>/<?= $members($c) ?></b><?php endif; ?></span>
                     <?php endforeach; ?>
                   </div>
+                </td>
+                <td class="nowrap"><strong><?= $lineMembers ?></strong> <span class="muted small"><?= $known ? 'étudiant' . ($lineMembers > 1 ? 's' : '') : 'inscrit' . ($lineMembers > 1 ? 's' : '') ?></span></td>
+                <td class="history-done">
+                  <?php if ($known): $p = $pct($lineDone, $knownMembers); ?>
+                    <span class="nowrap"><strong><?= $lineDone ?></strong> / <?= $knownMembers ?> <span class="muted small">(<?= $p ?> %)</span></span>
+                    <span class="history-bar" aria-hidden="true"><span style="width: <?= $p ?>%"></span></span>
+                    <?php if (count($known) < count($l['cohorts'])): ?><span class="muted small">partiel</span><?php endif; ?>
+                  <?php else: ?>
+                    <span class="muted small"><?= $stt === 'upcoming' ? '—' : 'À actualiser' ?></span>
+                  <?php endif; ?>
                 </td>
                 <td><span class="tag tag-<?= $stt ?>"><?= SCHEDULE_STATUS[$stt] ?></span></td>
               </tr>
@@ -123,7 +159,9 @@ require __DIR__ . '/../../includes/header.php';
     <?php endforeach; ?>
 
     <?php if ($lines): ?>
-      <p class="muted small history-legend"><i class="sync-dot sync-synced"></i> envoyé à Moodle · <i class="sync-dot sync-stale"></i> modifié depuis l'envoi · <i class="sync-dot sync-none"></i> non envoyé</p>
+      <p class="muted small history-legend">Agenda : <i class="sync-dot sync-synced"></i> envoyé à Moodle · <i class="sync-dot sync-stale"></i> modifié depuis l'envoi · <i class="sync-dot sync-none"></i> non envoyé
+</p>
+      <p class="muted small history-legend">« Concernés » : effectif du groupe Moodle (ou inscrits dans l'application avant actualisation) ; « Ont effectué » : étudiants ayant une note au QCM.</p>
     <?php endif; ?>
     <?= pager_html($page, $pages, $perPage, $total, $query, $_GET) ?>
   </section>
