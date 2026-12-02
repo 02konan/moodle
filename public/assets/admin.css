@@ -863,3 +863,22 @@ td.row-actions form { align-items: center; }
 .grades-table td.grade.is-empty { color: var(--faint); font-weight: 400; }
 .grades-table td.grade-avg { background: var(--accent-soft); color: var(--accent-700); }
 .grades-table tfoot td { background: var(--surface-2); border-top: 1px solid var(--line-2); font-size: .82rem; }
+
+/* Utilisateurs du backoffice */
+.pw-wrap { display: flex; gap: 8px; align-items: center; }
+.pw-wrap input { flex: 1; min-width: 0; }
+.user-list { display: grid; gap: 10px; }
+.user-card { border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); padding: 14px 16px; display: grid; gap: 8px; }
+.user-card.is-me { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.user-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.user-head form { margin: 0; }
+.user-id { display: grid; gap: 2px; min-width: 0; flex: 1 1 200px; }
+.user-id .muted { overflow-wrap: anywhere; }
+.user-tags { display: inline-flex; gap: 6px; }
+.user-dates { text-align: right; line-height: 1.5; }
+.user-edit summary { cursor: pointer; font-size: .84rem; font-weight: 600; color: var(--accent-700); list-style: none; }
+.user-edit summary::-webkit-details-marker { display: none; }
+.user-edit summary::before { content: "›"; display: inline-block; margin-right: 6px; transition: transform .15s; }
+.user-edit[open] summary::before { transform: rotate(90deg); }
+.user-edit-body { display: grid; gap: 10px; padding-top: 10px; }
+@media (max-width: 640px) { .user-dates { text-align: left; flex-basis: 100%; } }
