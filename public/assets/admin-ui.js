@@ -150,6 +150,18 @@
 
   window.toast = toast;
   window.notify = notify;
+  // Mot de passe généré : <button data-pw-generate> remplit [data-pw] et [data-pw-confirm] du formulaire et l'affiche
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pw-generate]');
+    if (!btn) return;
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#%*?';
+    const rnd = crypto.getRandomValues(new Uint32Array(14));
+    const pw = Array.from(rnd, (n) => chars[n % chars.length]).join('');
+    const form = btn.closest('form');
+    form.querySelectorAll('[data-pw], [data-pw-confirm]').forEach((i) => { i.value = pw; i.type = 'text'; });
+    toast('Mot de passe généré : notez-le pour le transmettre à l\'utilisateur.', 'info');
+  });
+
   window.confirmDialog = confirmDialog;
 
   // Messages transmis par une page chargée normalement (connexion)

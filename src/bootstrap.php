@@ -223,6 +223,14 @@ function redirect(string $url): never
 
 function require_admin(): void
 {
+    // Un compte supprimé (page Utilisateurs) perd l'accès immédiatement, même avec une session ouverte
+    if (!empty($_SESSION['admin_id'])) {
+        $st = db()->prepare('SELECT email, fullname FROM admins WHERE id = ?');
+        $st->execute([(int)$_SESSION['admin_id']]);
+        $me = $st->fetch();
+        if ($me) { $_SESSION['admin_email'] = $me['email']; $_SESSION['admin_name'] = $me['fullname']; }
+        else { $_SESSION = []; session_regenerate_id(true); }
+    }
     if (empty($_SESSION['admin_id'])) {
         if (is_async()) json_out(['redirect' => '../admin/login.php', 'flash' => [['message' => 'Session expirée, reconnectez-vous.', 'type' => 'error']]], 401);
         header('Location: ../admin/login.php');

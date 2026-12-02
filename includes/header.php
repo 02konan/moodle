@@ -25,10 +25,11 @@ $navLinks = [
     'agenda'       => ['./agenda.php',          'Agenda',          $i('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>')],
     'grades'       => ['./notes.php',           'Notes',           $i('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>')],
     'history'      => ['./historique.php',      'Historique',      $i('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>')],
+    'users'        => ['./utilisateurs.php',    'Utilisateurs',    $i('<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>')],
     'duplicates'   => ['./duplicates.php',      'Doublons',        $i('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.5 4h-7A2.5 2.5 0 0 0 4 6.5v7A2.5 2.5 0 0 0 6.5 16H8"/>')],
 ];
 $email = (string)($_SESSION['admin_email'] ?? '');
-$name = $email !== '' ? ucfirst(preg_split('/[._@-]/', $email)[0]) : 'Administrateur';
+$name = trim((string)($_SESSION['admin_name'] ?? '')) ?: ($email !== '' ? ucfirst(preg_split('/[._@-]/', $email)[0]) : 'Administrateur');
 $initials = mb_strtoupper(mb_substr($name, 0, 2));
 $flashData = json_encode(flash_pull(), JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_AMP);
 ?>
@@ -96,6 +97,7 @@ $flashData = json_encode(flash_pull(), JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | 
           <div class="bo-pop-panel bo-menu">
             <p class="bo-menu-head"><strong><?= e($name) ?></strong><small><?= e($email) ?></small></p>
             <a href="./index.php"><?= $navLinks['dashboard'][2] ?>Tableau de bord</a>
+            <a href="./utilisateurs.php?me"><?= $navLinks['users'][2] ?>Mon compte</a>
             <a href="./duplicates.php"><?= $navLinks['duplicates'][2] ?>Doublons</a>
             <a href="./logout.php" data-no-async class="is-danger"><?= $i('<path d="M15 4h4v16h-4"/><path d="M10 8l-4 4 4 4"/><path d="M6 12h10"/>') ?>Déconnexion</a>
           </div>

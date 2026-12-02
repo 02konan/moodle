@@ -18,6 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['admin_id'] = (int)$admin['id'];
             $_SESSION['admin_email'] = mb_strtolower(trim((string)$_POST['email']));
             unset($_SESSION['login_fails'], $_SESSION['login_lock']);
+            db()->prepare('UPDATE admins SET last_login_at = ? WHERE id = ?')->execute([now_sql(), (int)$admin['id']]);
             header('Location: ./');
             exit;
         }
