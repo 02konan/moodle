@@ -882,3 +882,12 @@ td.row-actions form { align-items: center; }
 .user-edit[open] summary::before { transform: rotate(90deg); }
 .user-edit-body { display: grid; gap: 10px; padding-top: 10px; }
 @media (max-width: 640px) { .user-dates { text-align: left; flex-basis: 100%; } }
+
+/* Agenda d'un QCM : actions de masse (la barre n'apparaît que si une cohorte est cochée) */
+.sched-bulk { display: grid; gap: 12px; }
+.sched-bulk:not(:has(input[name="ids[]"]:checked)) .sched-bulk-bar { display: none; }
+.sched-bulk:has(input[name="ids[]"]:checked) .sched-bulk-hint { display: none; }
+.sched-bulk-bar .bulk-field { display: inline-flex; align-items: center; gap: 8px; font-size: .8rem; color: rgba(255, 255, 255, .75); }
+.sched-bulk-bar input[type=datetime-local] { height: 36px; width: auto; background: #fff; color: var(--ink); border-color: transparent; }
+.sched-bulk-bar .btn svg { margin-right: 4px; }
+.sched-bulk tr:has(input[name="ids[]"]:checked) td { background: var(--accent-soft); }
