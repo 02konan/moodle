@@ -195,7 +195,21 @@
       el.hidden = n === 0;
     });
   }
-  document.addEventListener('change', (e) => { if (e.target.matches('input[type=checkbox]')) updateCounts(e.target.form); });
+  document.addEventListener('change', (e) => {
+    const t = e.target;
+    if (!t.matches('input[type=checkbox]')) return;
+    // Case « tout cocher » d'un tableau : <input type=checkbox data-check-all-box="nom[]">
+    if (t.dataset.checkAllBox && t.form) {
+      t.form.querySelectorAll(`input[type=checkbox][name="${CSS.escape(t.dataset.checkAllBox)}"]`).forEach((b) => { b.checked = t.checked; });
+    } else if (t.form) {
+      t.form.querySelectorAll('[data-check-all-box]').forEach((all) => {
+        const boxes = [...t.form.querySelectorAll(`input[type=checkbox][name="${CSS.escape(all.dataset.checkAllBox)}"]`)];
+        const n = boxes.filter((b) => b.checked).length;
+        all.checked = n > 0 && n === boxes.length; all.indeterminate = n > 0 && n < boxes.length;
+      });
+    }
+    updateCounts(t.form);
+  });
 
   window.addEventListener('popstate', () => visit(location.href, { history: 'none' }));
 

@@ -51,6 +51,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $pdo->prepare('UPDATE quiz_schedules SET opens_at = ?, closes_at = ?, updated_at = ? WHERE id = ?')->execute([$opens, $closes, now_sql(), $s['id']]);
                 flash("Dates de {$s['cohort']} enregistrées.", 'success');
                 break;
+            case 'bulk_update':
+            case 'bulk_delete':
+                $ids = array_values(array_unique(array_map('intval', (array)($_POST['ids'] ?? []))));
+                if (!$ids) throw new RuntimeException('Cochez au moins une cohorte.');
+                $rows = [];
+                foreach ($ids as $sid) {
+                    $s = plan_schedule($pdo, $planId, $sid);
+                    if (!$s || (int)$s['item_id'] !== $itemId) throw new RuntimeException('Programmation introuvable : rechargez la page.');
+                    $rows[] = $s;
+                }
+                if ($_POST['action'] === 'bulk_delete') {
+                    $in = implode(',', array_fill(0, count($ids), '?'));
+                    $pdo->prepare("DELETE FROM quiz_schedules WHERE id IN ($in)")->execute($ids);
+                    flash(count($ids) . ' programmation(s) supprimée(s) : ' . implode(', ', array_column($rows, 'cohort')) . '.', 'success');
+                    break;
+                }
+                // Seules les dates renseignées sont appliquées ; l'autre date de chaque cohorte est conservée
+                $newOpens = trim((string)($_POST['bulk_opens_at'] ?? '')) !== '' ? parse_local_datetime((string)$_POST['bulk_opens_at'], 'Ouverture') : null;
+                $newCloses = trim((string)($_POST['bulk_closes_at'] ?? '')) !== '' ? parse_local_datetime((string)$_POST['bulk_closes_at'], 'Fermeture') : null;
+                if ($newOpens === null && $newCloses === null) throw new RuntimeException('Renseignez une nouvelle ouverture et/ou une nouvelle fermeture.');
+                $up = $pdo->prepare('UPDATE quiz_schedules SET opens_at = ?, closes_at = ?, updated_at = ? WHERE id = ?');
+                $pdo->beginTransaction();
+                try {
+                    foreach ($rows as $s) {
+                        $o = $newOpens ?? $s['opens_at']; $c = $newCloses ?? $s['closes_at'];
+                        try { check_window($o, $c); }
+                        catch (RuntimeException) { throw new RuntimeException("{$s['cohort']} : la fermeture doit être postérieure à l'ouverture. Aucune modification enregistrée."); }
+                        $up->execute([$o, $c, now_sql(), $s['id']]);
+                    }
+                    $pdo->commit();
+                } catch (Throwable $ex) {
+                    $pdo->rollBack();
+                    throw $ex;
+                }
+                flash('Dates enregistrées pour ' . count($rows) . ' cohorte(s). Pensez à renvoyer l\'agenda à Moodle.', 'success');
+                break;
             case 'delete':
                 $s = plan_schedule($pdo, $planId, (int)($_POST['schedule'] ?? 0));
                 if (!$s) throw new RuntimeException('Programmation introuvable.');
@@ -99,35 +135,58 @@ require __DIR__ . '/../../includes/header.php';
 
   <section class="panel reveal">
     <h2>Cohortes programmées <span class="muted">(<?= count($schedules) ?>)</span></h2>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Cohorte</th><th>Ouverture</th><th>Fermeture</th><th>État</th><th>Moodle</th><th></th></tr></thead>
-        <tbody>
-        <?php foreach ($schedules as $s): $st = schedule_status($s); $fid = 'sched-' . (int)$s['id']; ?>
-          <tr>
-            <td><span class="pill"><?= e($s['cohort']) ?></span></td>
-            <td><input form="<?= $fid ?>" type="datetime-local" name="opens_at" value="<?= e($local($s['opens_at'])) ?>" required aria-label="Ouverture"></td>
-            <td><input form="<?= $fid ?>" type="datetime-local" name="closes_at" value="<?= e($local($s['closes_at'])) ?>" required aria-label="Fermeture"></td>
-            <td><span class="tag tag-<?= $st ?>"><?= SCHEDULE_STATUS[$st] ?></span></td>
-            <td><?php $sync = schedule_sync_state($s); ?><span class="tag tag-sync-<?= $sync ?>"<?= $s['moodle_synced_at'] ? ' title="Dernier envoi : ' . e($fmt($s['moodle_synced_at'])) . '"' : '' ?>><?= SCHEDULE_SYNC_LABELS[$sync] ?></span></td>
-            <td class="row-actions">
-              <form id="<?= $fid ?>" method="post" action="./quiz-agenda.php">
-                <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
-                <input type="hidden" name="plan" value="<?= $planId ?>"><input type="hidden" name="item" value="<?= $itemId ?>">
-                <input type="hidden" name="schedule" value="<?= (int)$s['id'] ?>">
-                <button class="icon-btn" type="submit" name="action" value="update" title="Enregistrer les dates" aria-label="Enregistrer les dates"><?= ui_icon('check') ?></button>
-                <button class="icon-btn" type="submit" name="action" value="delete" title="Supprimer" aria-label="Supprimer"
+    <form method="post" action="./quiz-agenda.php" id="sched-bulk" class="sched-bulk">
+      <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+      <input type="hidden" name="plan" value="<?= $planId ?>"><input type="hidden" name="item" value="<?= $itemId ?>">
+      <?php if ($schedules): ?>
+        <div class="bulk-bar sched-bulk-bar">
+          <span class="bulk-count"><strong data-count-for="ids[]">0</strong></span>
+          <label class="bulk-field"><span>Ouverture</span><input type="datetime-local" name="bulk_opens_at" aria-label="Nouvelle ouverture"></label>
+          <label class="bulk-field"><span>Fermeture</span><input type="datetime-local" name="bulk_closes_at" aria-label="Nouvelle fermeture"></label>
+          <button class="btn btn-primary" type="submit" name="action" value="bulk_update"><?= ui_icon('check') ?>Appliquer les dates</button>
+          <span class="bulk-spacer"></span>
+          <button class="btn btn-danger" type="submit" name="action" value="bulk_delete"
+                  data-confirm-title="Supprimer les programmations cochées ?" data-confirm="Les cohortes cochées ne seront plus programmées pour ce QCM." data-confirm-danger><?= ui_icon('trash') ?>Supprimer</button>
+        </div>
+        <p class="muted small sched-bulk-hint">Cochez des cohortes pour modifier leurs dates ou les supprimer en une fois. Une date laissée vide est conservée pour chaque cohorte.</p>
+      <?php endif; ?>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th class="col-check"><?php if ($schedules): ?><input type="checkbox" class="check-all" data-check-all-box="ids[]" aria-label="Tout cocher"><?php endif; ?></th>
+            <th>Cohorte</th><th>Ouverture</th><th>Fermeture</th><th>État</th><th>Moodle</th><th></th>
+          </tr></thead>
+          <tbody>
+          <?php foreach ($schedules as $s): $st = schedule_status($s); $fid = 'sched-' . (int)$s['id']; ?>
+            <tr>
+              <td class="col-check"><input type="checkbox" name="ids[]" value="<?= (int)$s['id'] ?>" aria-label="Sélectionner <?= e($s['cohort']) ?>"></td>
+              <td><span class="pill"><?= e($s['cohort']) ?></span></td>
+              <td><input form="<?= $fid ?>" type="datetime-local" name="opens_at" value="<?= e($local($s['opens_at'])) ?>" required aria-label="Ouverture"></td>
+              <td><input form="<?= $fid ?>" type="datetime-local" name="closes_at" value="<?= e($local($s['closes_at'])) ?>" required aria-label="Fermeture"></td>
+              <td><span class="tag tag-<?= $st ?>"><?= SCHEDULE_STATUS[$st] ?></span></td>
+              <td><?php $sync = schedule_sync_state($s); ?><span class="tag tag-sync-<?= $sync ?>"<?= $s['moodle_synced_at'] ? ' title="Dernier envoi : ' . e($fmt($s['moodle_synced_at'])) . '"' : '' ?>><?= SCHEDULE_SYNC_LABELS[$sync] ?></span></td>
+              <td class="row-actions">
+                <button form="<?= $fid ?>" class="icon-btn" type="submit" name="action" value="update" title="Enregistrer les dates" aria-label="Enregistrer les dates"><?= ui_icon('check') ?></button>
+                <button form="<?= $fid ?>" class="icon-btn" type="submit" name="action" value="delete" title="Supprimer" aria-label="Supprimer"
                         data-confirm-title="Supprimer la programmation ?" data-confirm="<?= e($s['cohort']) ?> ne sera plus programmée pour ce QCM." data-confirm-danger><?= ui_icon('trash') ?></button>
-              </form>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-        <?php if (!$schedules): ?>
-          <tr><td colspan="6" class="empty">Aucune cohorte programmée pour ce QCM.</td></tr>
-        <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+          <?php if (!$schedules): ?>
+            <tr><td colspan="7" class="empty">Aucune cohorte programmée pour ce QCM.</td></tr>
+          <?php endif; ?>
+          </tbody>
+        </table>
+      </div>
+    </form>
+    <?php // Formulaires d'une ligne : hors du formulaire de masse (les champs et boutons y sont reliés par l'attribut form) ?>
+    <?php foreach ($schedules as $s): ?>
+      <form id="sched-<?= (int)$s['id'] ?>" method="post" action="./quiz-agenda.php" hidden>
+        <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
+        <input type="hidden" name="plan" value="<?= $planId ?>"><input type="hidden" name="item" value="<?= $itemId ?>">
+        <input type="hidden" name="schedule" value="<?= (int)$s['id'] ?>">
+      </form>
+    <?php endforeach; ?>
   </section>
 
   <section class="panel reveal">
